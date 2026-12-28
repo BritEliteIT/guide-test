@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vibration test</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d1117;color:#fff;font:18px/1.4 -apple-system,system-ui,"Segoe UI",sans-serif;padding:calc(20px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+h1{font-size:30px;margin:0}h2{font-size:20px;margin:0}p{margin:0}
+section{background:#1a212b;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+button{font:inherit;font-weight:600;color:#fff;background:#2c3744;border:0;border-radius:12px;min-height:52px;padding:10px 14px;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd34d;outline-offset:2px}
+.go{background:#5ee09a;color:#06200f}
+.row{display:flex;gap:10px}.row>*{flex:1}
+[aria-pressed=true]{background:#ffd34d;color:#2a1f00}
+.switch{display:flex;align-items:center;justify-content:space-between;min-height:52px}
+.switch input{transform:scale(1.4);margin-right:14px}
+.soft{color:#b9c4d0;font-size:16px}
+</style>
+</head>
+<body><main>
+<h1>Vibration test</h1>
+<p>Hold the phone in your hand. Turn silent mode off and the volume up. In Settings, Sounds &amp; Haptics, check that System Haptics is on.</p>
+
+<section data-test="1. Normal web vibration">
+  <h2>1. Normal web vibration</h2>
+  <p id="has" class="soft"></p>
+  <button class="go" id="t1">Vibrate now</button>
+</section>
+<section data-test="2. Switch you tap">
+  <h2>2. A switch you tap yourself</h2>
+  <label class="switch">Tap this switch a few times <input type="checkbox" switch id="t2"></label>
+</section>
+<section data-test="3. No tap, after 3 seconds">
+  <h2>3. On its own, with no tap</h2>
+  <p class="soft">This is the one a warning needs. Tap start, then only hold the phone. It tries ten quick pulses after 3 seconds.</p>
+  <button class="go" id="t3">Start</button>
+  <label hidden id="hidden"><input type="checkbox" switch id="auto"></label>
+</section>
+<section data-test="4. Buzz from the speaker">
+  <h2>4. A deep buzz from the speaker</h2>
+  <p class="soft">This is sound, not real vibration, but you may feel it in your hand. It also starts after 3 seconds.</p>
+  <button class="go" id="t4">Start</button>
+</section>
+
+<button id="copy">Copy my results</button>
+<p id="out" class="soft" role="status"></p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms)), felt = {};
+const can = 'vibrate' in navigator;
+$('has').textContent = can ? 'This browser says it can vibrate.' : 'This browser says it cannot vibrate, so expect nothing here.';
+document.querySelectorAll('section').forEach(s => {
+  const row = document.createElement('div'); row.className = 'row';
+  ['Felt it', 'Felt nothing'].forEach(word => {
+    const b = document.createElement('button'); b.textContent = word; b.setAttribute('aria-pressed', 'false');
+    b.onclick = () => { felt[s.dataset.test] = word; row.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); };
+    row.append(b);
+  });
+  s.append(row);
+});
+const pulse = () => { if (can) navigator.vibrate(200); };
+$('t1').onclick = pulse;
+async function countdown(b, work) {
+  b.disabled = true;
+  for (let i = 3; i > 0; i--) { b.textContent = `Starting in ${i}`; await wait(1000); }
+  b.textContent = 'Now'; await work();
+  b.textContent = 'Start again'; b.disabled = false;
+}
+$('t3').onclick = e => countdown(e.target, async () => {
+  for (let i = 0; i < 10; i++) { pulse(); $('hidden').click(); await wait(150); }
+});
+let audio = null;
+$('t4').onclick = e => {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume();   // sound must be allowed by the tap
+  countdown(e.target, async () => {
+    for (let i = 0; i < 4; i++) {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+      o.type = 'square'; o.frequency.value = 160; g.gain.value = 0.8;
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.3);
+      await wait(450);
+    }
+  });
+};
+$('copy').onclick = async () => {
+  const text = 'Vibration test. ' + [...document.querySelectorAll('section')].map(s => `${s.dataset.test}: ${felt[s.dataset.test] || 'not answered'}.`).join(' ');
+  $('out').textContent = text;
+  try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied'; } catch (e) { $('copy').textContent = 'Copy the text below'; }
+};
+</script>
+</body></html>
